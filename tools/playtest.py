@@ -45,13 +45,14 @@ with sync_playwright() as p:
             if 'char' in kinds:
                 k = kinds.index('char'); pg.click(f'.hot[data-k="{k}"]'); pg.wait_for_timeout(60); talk_through(); goon()
             if 'pz' in kinds and not ev("G.stones[G.at]"):
-                k = kinds.index('pz'); pg.click(f'.hot[data-k="{k}"]'); pg.wait_for_timeout(60)
+                k = kinds.index('pz')
+                if not ev('!!M'): pg.click(f'.hot[data-k="{k}"]'); pg.wait_for_timeout(60)
                 n = solve(); log.append(f'{at}:{n}'); goon(); pg.wait_for_timeout(100)
-                if ev('G.flags.won'): goon(); pg.wait_for_timeout(1200); talk_through(); break
+                if ev('G.flags.won'): goon(); pg.wait_for_timeout(3500); talk_through(); pg.wait_for_timeout(300); break
             if ev("!!document.querySelector('.arrow[data-w=fwd]')"):
                 pg.click('.arrow[data-w="fwd"]'); pg.wait_for_timeout(450)
                 if ev('G.at') == at: log.append(f'BLOCKED at {at}: ' + ev("$('sayText').textContent")); break
-        won = ev('G.flags.won'); cert = ev("$('dlg').classList.contains('open') && !!document.querySelector('.cert')")
+        won = ev('G.flags.won'); cert = ev("$('dlg').classList.contains('open') && !!document.querySelector('.cert') && $('endBanner').classList.contains('open')")
         route = ev('PLAN.route.join(">")'); locks = ev('JSON.stringify(PLAN.locks)')
         ok = won and cert and not errs
         fails += not ok

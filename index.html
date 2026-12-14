@@ -215,6 +215,11 @@ input.name{font:inherit;font-size:22px;padding:8px 12px;width:100%;border:0;box-
 .tip.tl{transform:translate(-14px,-150%)}.tip.tr{transform:translate(calc(-100% + 14px),-150%)}
 .gauge{width:40px;height:40px;border-radius:50%;background:radial-gradient(circle,#c9ffd9aa,#3fe08a55 55%,transparent 72%);box-shadow:0 0 18px 6px #3fe08a66;animation:pop .5s}
 #items{grid-template-columns:repeat(8,1fr);gap:4px}.item{height:40px}.item img{width:32px;height:32px}
+#endBanner{position:absolute;left:50%;top:36px;transform:translateX(-50%);display:none;text-align:center;z-index:15;background:#1a120be6;color:#f3e6c4;padding:16px 34px 20px;border:4px solid var(--gold);box-shadow:0 10px 30px #000a}
+#endBanner.open{display:block;animation:talkin .4s ease-out}
+#endBanner h2{margin:0;font-size:46px;color:var(--gold);letter-spacing:.06em;text-shadow:0 3px 0 #6b3d00}
+#endBanner p{margin:4px 0 12px;font-size:19px}
+#endBanner .radios{justify-content:center}
 </style>
 </head>
 <body>
@@ -233,6 +238,7 @@ input.name{font:inherit;font-size:22px;padding:8px 12px;width:100%;border:0;box-
     <div class="layer" id="marks"></div>
     <div class="layer" id="hots"></div>
     <div id="cap" role="status"></div>
+    <div id="endBanner"></div>
     <div id="flash"></div>
     <div id="talk" role="dialog" aria-label="Conversation">
       <img id="kFace" alt="">

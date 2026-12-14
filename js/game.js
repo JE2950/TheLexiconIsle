@@ -115,7 +115,7 @@ function drawPocket() {
 const ARROW = { right: 'M8 24h30V10l22 22-22 22V40H8z', left: 'M58 24H28V10L6 32l22 22V40h30z', up: 'M24 58V28H10L32 6l22 22H40v30z', down: 'M24 8v30H10l22 22 22-22H40V8z' };
 function go(id, quiet) {
   const P = PLACES[id]; if (!P) return;
-  closeMachine(true); $('cap').classList.remove('open'); $('talk').classList.remove('open');
+  closeMachine(true); $('cap').classList.remove('open'); $('talk').classList.remove('open'); hideEnd();
   G.at = id; const firstTime = !G.visited[id]; G.visited[id] = true; saveG();
   $('scene').classList.add('fade'); sfx('step');
   setTimeout(() => {
@@ -124,8 +124,11 @@ function go(id, quiet) {
     drawScene();
     $('scene').classList.remove('fade');
     if (quiet) return;
-    if (firstTime) say(P.first.map(t => F(t, id)));
-    else say(`You are back at ${P.name}.`);
+    const lines = firstTime ? P.first.map(t => F(t, id)) : [`You are back at ${P.name}.`];
+    const v = PLAN.visitors[id], gift = v && PLAN.gifts[v];
+    if (gift && !has(gift)) { lines.push(`${CHARS[v].n}, ${CHARS[v].title}, waves you over.`); say(lines, () => meet(v)); return; }
+    if (P.role === 'final' && stoneCount() >= 6 && !G.flags.won) { lines.push(F('The six {many} in your pocket begin to glow.', id)); say(lines, () => openMachine(id)); return; }
+    say(lines);
   }, 260);
 }
 function drawScene() { drawHots(); drawMarks(); }
@@ -169,13 +172,21 @@ function travel(w) {
   }
   go(to);
 }
+/* where an item can be found on this island: a puzzle prize or a character's gift */
+function itemSource(item) {
+  const p = Object.keys(PLAN.rewards).find(q => PLAN.rewards[q] === item);
+  if (p) return { place: p, text: G.stones[p] ? `It was the prize for the puzzle at ${PLACES[p].name}.` : `It is the prize for solving the puzzle at ${PLACES[p].name}.` };
+  const c = Object.keys(PLAN.gifts).find(k => PLAN.gifts[k] === item);
+  if (c) { const q = Object.keys(PLAN.visitors).find(k => PLAN.visitors[k] === c); return { place: q, char: c, text: `${CHARS[c].n}, ${CHARS[c].title}, has one. Find ${CHARS[c].n} at ${PLACES[q].name} and click to talk.` }; }
+  return null;
+}
 function blocked(here, to) {
   const P = PLACES[here];
   if (here === PLAN.route[1] && !G.flags.metGiver) return `${CHARS[PLAN.giver].n} catches your sleeve and points at her slate. She wants to talk to you first.`;
   if (P.role === 'puzzle' && !G.stones[here]) return F(`Something tells you not to leave ${P.name} yet. The {one} here is still hidden.`, here);
   if (PLACES[to].role === 'final' && stoneCount() < 6) return F(`The path to {final} is wrapped in grey mist. You need all six {many}. You have ${stoneCount()}.`, here);
   const need = PLAN.locks[to];
-  if (need && !has(need)) return F(LOCKTEXT[ITEMS[need].lock], here, { place: to });
+  if (need && !has(need)) { const s = itemSource(need); return F(LOCKTEXT[ITEMS[need].lock], here, { place: to }) + (s ? ' ' + s.text : ''); }
   if (need && has(need) && !G.flags['used_' + need]) { G.flags['used_' + need] = true; saveG(); setTimeout(() => say(`You use ${ITEMS[need].n}. The way to ${PLACES[to].name} is open.`), 400); }
   return null;
 }
@@ -361,8 +372,14 @@ function hint() {
   } else if (!G.flags.metGiver && here === PLAN.route[0]) { t = G.stones[here] ? `Follow the path to ${PLACES[PLAN.route[1]].name}.` : `Solve the puzzle here: ${PLACES[here].pz.n.toLowerCase()}.`; glow = G.stones[here] ? '.arrow[data-w="fwd"]' : '.hot.pz'; }
   else {
     const lock = PLAN.locks[nextOf(here)];
-    t = `Head for ${PLACES[target].name}.` + (lock && !has(lock) && idx(target) > idx(here) ? ` The way ahead needs ${ITEMS[lock].n}. Look and talk to people along the way.` : '');
-    glow = idx(target) > idx(here) ? '.arrow[data-w="fwd"]' : '.arrow[data-w="back"]';
+    const src = lock && !has(lock) && idx(target) > idx(here) ? itemSource(lock) : null;
+    if (src) {
+      t = `The way ahead needs ${ITEMS[lock].n}. ${src.text}`;
+      glow = src.place === here ? (src.char ? '.hot.char' : '.hot.pz') : idx(src.place) > idx(here) ? '.arrow[data-w="fwd"]' : '.arrow[data-w="back"]';
+    } else {
+      t = `Head for ${PLACES[target].name}.`;
+      glow = idx(target) > idx(here) ? '.arrow[data-w="fwd"]' : '.arrow[data-w="back"]';
+    }
   }
   say('Hint: ' + t);
   if (glow) document.querySelectorAll(glow).forEach(el => { el.classList.add('hinted'); setTimeout(() => el.classList.remove('hinted'), 4500); });
@@ -372,11 +389,20 @@ function hint() {
 function ending() {
   G.flags.won = true; if (!G.finished) G.finished = Date.now(); saveG();
   sfx('stone'); flash();
-  say([F('The last riddle is answered. Light pours out of the {many} and rolls down the hillside like a wave.', G.at),
-    'Then you hear it. Gulls. Waves. Wind in the trees. And from the village far below, voices. Hundreds of voices, all talking at once.'], () => {
+  say(F('The last riddle is answered. Light pours out of the {many} and rolls down the hillside like a wave.', G.at));
+  setTimeout(() => {
     go('party', true);
-    setTimeout(() => talk(PLAN.giver, [F('"You did it! Listen to them all!"', 'party'), F('"You gave us back {stolen}. Lexicon Isle will never forget your name."', 'party')], certificate), 700);
-  });
+    setTimeout(() => talk(PLAN.giver, [
+      '<i>Then you hear it. Gulls. Waves. Wind in the trees. And from the village far below, voices. Hundreds of voices, all talking at once.</i>',
+      F('"You did it! Listen to them all!"', 'party'),
+      F('"You gave us back {stolen}. Lexicon Isle will never forget your name."', 'party')], () => { showEnd(); certificate(); }), 800);
+  }, 1800);
+}
+/* the end screen stays on the celebration picture so the certificate can always be reopened */
+function showEnd() {
+  $('endBanner').innerHTML = `<h2>The End</h2><p>${esc(G.name || 'Traveller')} saved Lexicon Isle</p>
+    <div class="radios"><button onclick="certificate()"><b>See your certificate</b></button><button onclick="newIsland()">Sail to a new island</button></div>`;
+  $('endBanner').classList.add('open');
 }
 function certificate() {
   const d = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -385,12 +411,13 @@ function certificate() {
     <div>${F('defeated {villain}, found all six {many}, and is named', 'party')}</div><h2>Keeper of Words</h2>
     <p class="cstars">★ ${G.stars} stars from ${G.answered} answers</p>
     <p class="small">Island No. ${G.seed} · ${d}${mins ? ` · ${mins} minute${mins === 1 ? '' : 's'}` : ''} · ${AGES.find(a => a.id === age()).label}</p>
-    <div class="radios" style="justify-content:center;margin-top:10px"><button onclick="closeDlg()">Wander the island</button><button onclick="closeDlg();newIsland()"><b>Sail to a new island</b></button></div></div>`);
+    <div class="radios" style="justify-content:center;margin-top:10px"><button onclick="closeDlg()">Close</button><button onclick="closeDlg();newIsland()"><b>Sail to a new island</b></button></div></div>`);
 }
 
 /* ════════ DIALOGS: title, set up, map, help ════════ */
 function dialog(html) { $('dlgIn').innerHTML = html; $('dlg').classList.add('open'); }
 function closeDlg() { $('dlg').classList.remove('open'); }
+const hideEnd = () => $('endBanner').classList.remove('open');
 $('dlg').onclick = e => { if (e.target === $('dlg')) closeDlg(); };
 function yearButtons() { return `<div class="radios" id="years">${AGES.map(a => `<button data-age="${a.id}" aria-pressed="${a.id === age()}"><b>${a.label}</b><small>${a.note}</small></button>`).join('')}</div>`; }
 function bindYears(root) { root.querySelectorAll('[data-age]').forEach(b => b.onclick = () => { SAVE.age = +b.dataset.age; persist(); root.querySelectorAll('[data-age]').forEach(x => x.setAttribute('aria-pressed', x === b)); }); }
@@ -408,7 +435,7 @@ function titleScreen() {
   </div></div>`;
   say('Welcome to The Lexicon Isle.');
   if (cont) {
-    $('tContinue').onclick = () => { startMusic(); $('titleArt').classList.remove('open'); go(G.flags.won ? 'party' : G.at || PLAN.route[0]); };
+    $('tContinue').onclick = () => { startMusic(); $('titleArt').classList.remove('open'); if (G.flags.won) { go('party', true); setTimeout(showEnd, 400); } else go(G.at || PLAN.route[0]); };
     $('tNew').onclick = () => { $('titleBox').querySelector('.pb').insertAdjacentHTML('beforeend', `<p style="margin-top:12px">This leaves your current island behind. Sure?</p><div class="radios"><button id="tWipe"><b>Yes, new island</b></button></div>`); $('tWipe').onclick = () => newIsland(); };
   } else {
     bindYears($('titleBox'));
@@ -426,7 +453,7 @@ function titleScreen() {
 function newIsland(seed) {
   const keep = { voice: G.voice, music: G.music, sfx: G.sfx, name: G.name };
   G = Object.assign(blankGame(seed || randomSeed()), keep, { name: '' });
-  PLAN = generateIsland(G.seed); saveG(); drawPocket(); preload(); closeDlg(); titleScreen();
+  PLAN = generateIsland(G.seed); saveG(); drawPocket(); preload(); closeDlg(); hideEnd(); titleScreen();
   if (keep.name) setTimeout(() => { const n = $('tName'); if (n) n.value = keep.name; }, 0);
 }
 function setup() {
@@ -555,6 +582,12 @@ document.addEventListener('keydown', e => {
 function fit() { const s = Math.min(innerWidth / 1024, innerHeight / 960); $('win').style.transform = `scale(${s})`; }
 addEventListener('resize', fit); fit();
 function preload() { PLAN.route.concat('party').forEach(p => { const i = new Image(); i.src = PLACES[p].img; }); Object.values(CHARS).forEach(c => { if (c.art) { const i = new Image(); i.src = c.face; } }); }
+function reconcile() {
+  Object.keys(PLAN.rewards).forEach(p => { if (G.stones[p] && !has(PLAN.rewards[p])) G.items.push(PLAN.rewards[p]); });
+  Object.keys(PLAN.gifts).forEach(c => { if (G.flags['met_' + c] && !has(PLAN.gifts[c])) G.items.push(PLAN.gifts[c]); });
+  saveG();
+}
+reconcile();
 syncTop(); drawPocket(); preload();
 $('bg').src = PLACES[G.at || PLAN.route[0]].img;
 titleScreen();
